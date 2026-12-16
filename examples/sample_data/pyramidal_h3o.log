@@ -752,7 +752,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1272,7 +1272,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -1792,7 +1792,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -2310,7 +2310,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -2829,7 +2829,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -3346,7 +3346,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -3863,7 +3863,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -4380,7 +4380,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -4897,7 +4897,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -5413,7 +5413,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -5929,7 +5929,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
@@ -6445,7 +6445,7 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   149 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
     atoms 2-4 entry H          line    44 file /opt/tljh/user/envs/pchem2/share/psi4/basis/6-31g_d_p_.gbs 
 
-  Reading orbitals from file /tmp/pyramidal_h30.default.79410.180.npy, no projection.
+  Reading orbitals from file /tmp/pyramidal_h3o.default.79410.180.npy, no projection.
 
   ==> Integral Setup <==
 
