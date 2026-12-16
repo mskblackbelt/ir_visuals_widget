@@ -1,7 +1,7 @@
 # IR Vibrational Widget Implementation Plan
 
-**Status:** ✅ Phase 1 & 2 COMPLETE — Phase 3 not started
-**Current version:** 1.0.0 (package version has not been bumped since Phase 2 landed)
+**Status:** ✅ Phase 1 & 2 COMPLETE — Phase 3 (remove cclib, v2.0.0) in progress
+**Current version:** 1.1.0
 
 ## Problem Statement
 Build a notebook-native (Jupyter + Marimo) toolkit for visualizing quantum
@@ -90,14 +90,69 @@ additions to `IRWidget` plus an entirely new `mol_visualizer` module.
 - `psi4`, `py3dmol`, `nglview` (superseded by py3dmol, still in pixi.toml),
   `scipy`, `matplotlib`, `jupyter-marimo-proxy` (see `pixi.toml`)
 
-## Phase 3: Not started
+## Phase 3: Remove cclib — structured input files (v2.0.0) 🚧 IN PROGRESS (started 2026-12-16)
 
-Carried over / updated from the original "future enhancements" list — items
-already delivered in Phase 2 have been removed:
+Branch: `v2-remove-cclib`.
 
-- [ ] Automated test coverage for `mol_visualizer.py` (currently zero —
-      `tests/test_widget.py` is a manual smoke-test script, not pytest, and
-      only exercises `IRWidget`)
+### Why
+cclib is used in one place, `IRWidget.load_file`, which keeps only
+`vibfreqs`, `vibirs`, and `atomnos` (for the formula). It reads text logs from
+~15 programs without extra user steps, but:
+- Text logs change between program versions. Psi4 1.10 broke cclib 1.8.1 in
+  two places (version line, thermochemistry block); we carry a patched
+  parser subclass. Neither bug is fixed on cclib's `release-1.9` branch.
+- cclib's last release is 1.8.1 (2024-03); the v2 rewrite (`main`) has
+  stalled and has no vibrational parser at all.
+- `load_file` discards geometry and normal modes, so file-loaded data can't
+  drive `MolVisualizerWidget`.
+- Extra dependencies (`scipy`, `periodictable`, `packaging`).
+
+### Approach
+Read the structured files each program writes instead of scraping text logs.
+Users must generate a specific file; this is a documented requirement.
+
+| Program | File | How to produce it | Verified |
+|---|---|---|---|
+| Psi4 | `<name>.vibrec` (JSON) | `set hessian_write on` | ✅ 2026-12-16: has molecule geometry (a0), `omega` as [re, im] pairs (cm⁻¹), `IR_intensity` (km/mol), `x` normal modes ("normalized un-mass-weighted", a0, flat 3N×ndof), `TRV` labels |
+| ORCA | `<name>.hess` | Written by any `Freq` job | ⏳ needs sample files |
+| Gaussian 16 | `.fchk` | `formchk` on the checkpoint (maybe `Freq=SaveNormalModes`) | ⏳ needs sample files |
+| Others | Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional `[INT]`) | Program-specific | Psi4's writer omits `[INT]` (no intensities) |
+
+### Phase A — no external files needed
+- [ ] `ir_widget/readers.py` (numpy only): common result (symbols, coords Å,
+      signed frequencies, intensities or None, displacements Å per mode);
+      translation/rotation modes dropped
+- [ ] Psi4 `.vibrec` reader; `load_from_psi4_wfn` shares its conversion
+- [ ] Molden normal-mode reader (intensities optional)
+- [ ] Standardize displacement scale so `view_mode(amplitude=…)` looks the
+      same for every source
+- [ ] `load_file` dispatch by extension + content sniff; `.log`/`.out` →
+      error naming the file to generate for the detected program
+- [ ] File-loaded data populates `atoms`/`displacements` (enables
+      `MolVisualizerWidget` from files)
+- [ ] Regenerate H3O+ samples (planar, pyramidal; HF/6-31G(d,p)) as
+      `.vibrec` + `.molden_normal_modes`
+- [ ] Tests: imaginary modes, missing intensities, malformed files
+
+### Phase B — ORCA and Gaussian (needs user-run calculations)
+- [ ] Provide ORCA and Gaussian 16 inputs: same H3O+ geometries and
+      HF/6-31G(d,p) as the Psi4 samples, options matched (e.g. no RI/COSX
+      in ORCA) so frequencies agree across programs
+- [ ] ORCA `.hess` reader; Gaussian `.fchk` reader, written against the
+      real files
+- [ ] Cross-program test: same molecule → same frequencies/intensities and
+      equivalent normalized modes
+
+### Phase C — remove cclib and release
+- [ ] Drop cclib from `pixi.toml`, the Psi4 compat parser, cclib-mocking tests
+- [ ] Docs: "Preparing input files" (per-program table + exact keywords) in
+      README, `load_file` docstring, error messages; GETTING_STARTED,
+      IMPLEMENTATION_SUMMARY, notebook and `.py` example; migration note
+- [ ] Optional: widget-native JSON `save()`/load
+- [ ] CHANGELOG, bump to 2.0.0 (plain output logs no longer load)
+
+## Backlog
+
 - [ ] Export spectrum as PNG/SVG
 - [ ] Export frequency/intensity data as CSV
 - [ ] Multiple spectrum overlay (compare molecules/conformers)
@@ -106,8 +161,6 @@ already delivered in Phase 2 have been removed:
 - [ ] Zoom/pan controls on the Canvas spectrum plot
 - [ ] Raman spectroscopy support
 - [ ] Isotope effects visualization
-- [ ] README.md / package version bump to reflect Phase 2 scope (still
-      describes only the Phase 1 IR-table-and-spectrum widget)
 
 ## Technical Notes
 
@@ -137,4 +190,4 @@ Where γ is FWHM/2 for Lorentzian, σ = FWHM/(2√(2ln2)) for Gaussian.
 **Phase 1 completed:** 2026-02-12
 **Phase 2 completed:** 2026-04-14 (last commit: `a73353a`, "Ignore calculated
 cube files")
-**Phase 3:** not started — see backlog above.
+**Phase 3:** in progress on `v2-remove-cclib` (started 2026-12-16).
