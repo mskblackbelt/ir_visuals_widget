@@ -173,21 +173,64 @@ Molden normal-mode files are the fallback for programs without a dedicated
 reader (NWChem, GAMESS, Q-Chem, Molpro, …). The reader exists (Phase A) but
 has only been checked against Psi4's writer, which omits `[INT]`. Which
 programs write vibrational Molden files, and how, is still unverified.
-- [ ] Survey writers: for each candidate program, find whether and how it
-      writes `[FREQ]`/`[FR-COORD]`/`[FR-NORM-COORD]` (and `[INT]`), and the
-      exact keyword; record findings in the approach table
+- [x] Survey writers (2026-12-16, from manuals and docs; nothing below is
+      checked against a real file except Psi4 — see table)
 - [ ] Sample files from real runs (same H3O+ HF/6-31G(d,p) jobs), at least
       one writer that includes `[INT]`; cross-program test against the Psi4
-      `.vibrec` like the Gaussian one
-- [ ] Harden the reader for writer variations found in the survey: units
-      (spec says Bohr for `[FR-COORD]`; check for writers using Å),
-      translation/rotation modes kept vs dropped, extra columns in `[INT]`,
-      blank lines and comment lines
-- [ ] Molden files with both orbitals (`[GTO]`/`[MO]`) and vibrations: load
-      the vibrations, ignore the rest; clear error for orbital-only files
-      (already says the vibration sections are missing)
+      `.vibrec` like the Gaussian one. CP2K, OpenMolcas and xtb are free; the
+      others need a licence
+- [ ] Q-Chem: the Molden block is appended to the log, past what the content
+      sniff reads. Extract an embedded `[Molden Format]` block from logs
+      (needs a sample to find where the block ends), or document copying it
+      out by hand as the Q-Chem manual itself suggests
+- [ ] CP2K: confirm the file extension (`<project>-VIBRATIONS-1.mol`?) and
+      whether `[INT]` is written; `.mol` clashes with MDL molfiles, so rely on
+      the content sniff rather than adding the extension
+- [ ] Molpro: document `DUMPALL` (default `DUMP` drops imaginary and
+      low-frequency modes, per the 2006 manual; check the current one)
+- [ ] Harden the reader for variations the samples show: translations/
+      rotations kept (dropped below 1 cm⁻¹ today), sign convention for
+      imaginary modes (spec is silent; Psi4 uses negative), blank and comment
+      lines
+- [x] Molden files with both orbitals (`[GTO]`/`[MO]`) and vibrations:
+      already work, unknown sections are ignored; orbital-only files get the
+      "needs [FREQ], [FR-COORD] and [FR-NORM-COORD]" error
+- [ ] Candidate second interchange format: Gaussian-98-style frequency
+      output (`g98.out`), written by xtb (`--hess`) and by Turbomole's
+      `actual`/`aoforce2g98` converters. A frozen legacy layout, unlike live
+      logs; needs samples before deciding
 - [ ] README "Preparing input files": per-program Molden keywords from the
       survey
+
+#### Survey: who writes vibrational Molden files (2026-12-16)
+
+Spec (molden_format.html): `[FR-COORD]` and `[FR-NORM-COORD]` are in Bohr,
+with no Å option (the `Angs/AU` switch is only on `[Atoms]`); `[INT]` is
+`ir_intensity [raman_intensity]` per mode, optional. The spec gives no
+frequency or intensity units and doesn't say whether imaginary modes are
+negative or translations/rotations included. The reader matches this: Bohr,
+first `[INT]` column.
+
+| Program | Vibrational Molden? | How | `[INT]`? | Status |
+|---|---|---|---|---|
+| Psi4 | Yes | `set normal_modes_write on` → `.molden_normal_modes` | No | ✅ real files |
+| Q-Chem | Yes, embedded | `$rem MOLDEN_FORMAT TRUE` → block appended to the log | Unknown | docs only |
+| CP2K | Yes | `VIBRATIONAL_ANALYSIS/PRINT/MOLDEN_VIB` → `<project>-VIBRATIONS-…` | Unknown | docs only |
+| OpenMolcas | Yes | MCLR (frequency jobs, also via MCKINLEY) → `$Project.freq.molden` | Unknown | docs only |
+| Molpro | Yes (2006 manual) | `FREQUENCIES` then `put,molden,<file>`; `DUMPALL` to keep imaginary/low modes | Unknown | old docs only |
+| NWChem | No | VIB writes xyz animations (`freq.m-*`) | — | — |
+| Turbomole | No (tm2molden = orbitals) | `actual`/`aoforce2g98` → Gaussian-98-style output | — | — |
+| xtb | No | `--hess` writes `g98.out` (Gaussian-98 style) | — | — |
+| GAMESS-US | No native file found | Molden itself parses GAMESS output | — | — |
+| ORCA | No (orca_2mkl = orbitals) | `.hess` reader planned instead (Phase B) | — | — |
+| CFOUR, Dalton | Not found | — | — | — |
+
+Sources: theochem.ru.nl/molden/molden_format.html and others.html;
+manual.q-chem.com/6.3 (Ch10.S5.SS2); manual.cp2k.org (VIBRATIONAL_ANALYSIS/
+PRINT/MOLDEN_VIB); molcas.gitlab.io/OpenMolcas/sphinx (tools, mclr, slapaf,
+mckinley); Molpro 2006.1 manual (frequencies, quickstart); nwchemgit.github.io
+(Vibration); manual.turbomole.org v8.0 (tools); xtb-docs (hessian); ORCA 6.1
+manual (utilities).
 - [ ] Possible later: write Molden from `IRWidget.data` (export for
       Molden/Jmol/Avogadro), and read orbitals from Molden `[MO]` as an
       alternative to `.cube` files for `OrbitalViewWidget`
