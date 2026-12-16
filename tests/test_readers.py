@@ -196,6 +196,11 @@ def test_detect_output_program_psi4(name):
     assert readers.detect_output_program(SAMPLES / name) == "Psi4"
 
 
+@pytest.mark.parametrize("name", ["planar_h3o.log", "pyramidal_h3o.log"])
+def test_detect_output_program_gaussian(name):
+    assert readers.detect_output_program(SAMPLES / "inputs" / "gaussian" / name) == "Gaussian"
+
+
 @pytest.mark.parametrize(
     "banner, program",
     [("                                 * O   R   C   A *", "ORCA"),
