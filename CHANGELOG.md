@@ -11,6 +11,24 @@ All notable changes to the IR Vibrational Widget project.
   peak drops below 1% of the strongest peak (at least one FWHM; 100 cm⁻¹
   for stick spectra), and the limits are rounded outward to 100 cm⁻¹. Switching it off restores
   the previous `x_min`/`x_max`.
+- `ir_widget.readers`: cclib-free readers for structured vibrational files,
+  used by `load_file()`:
+  - Psi4 `.vibrec` JSON (`set hessian_write on`): frequencies, IR
+    intensities, geometry, and normal modes.
+  - Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional
+    `[INT]`). Modes below 1 cm⁻¹ are dropped as translations/rotations.
+  Files loaded this way include `atoms` and per-mode `displacements`, so
+  they work with `MolVisualizerWidget`. Other files still go through cclib.
+- `examples/sample_data/generate_h3o.py` and the H3O+ `.vibrec`,
+  `.molden_normal_modes`, and `.out` files it produces.
+
+### Changed
+- Normal-mode displacements are scaled so the largest single-atom
+  displacement in each mode is 1, for every data source. The viewers'
+  `amplitude` is therefore that atom's maximum displacement in Å, as
+  documented. Psi4 modes previously peaked at roughly 0.2–0.4 × `amplitude`,
+  so animations at the same `amplitude` are now larger.
+- `load_from_psi4_wfn` shares its conversion code with the `.vibrec` reader.
 
 ### Fixed
 - `load_file()` reads Psi4 1.10 output again. cclib is pinned back to the

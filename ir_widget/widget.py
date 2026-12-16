@@ -3,7 +3,7 @@ import anywidget
 import traitlets
 import numpy as np
 
-_BOHR_TO_ANGSTROM = 0.52917721067
+from . import readers
 
 
 def _read_ccdata(cclib, path):
@@ -65,10 +65,12 @@ class IRWidget(anywidget.AnyWidget):
     A widget for displaying IR vibrational frequencies and spectra from
     quantum chemistry calculations.
 
-    Vibrational data can be loaded in three ways:
+    Vibrational data can be loaded in these ways:
     - From a Psi4 wavefunction object via PsiAPI (recommended for Psi4 1.10+)
     - By running a Psi4 frequency calculation directly from the widget
-    - From quantum chemistry output files via cclib (Gaussian, ORCA, NWChem, etc.)
+    - From a structured vibrational file: Psi4 ``.vibrec`` or Molden normal
+      modes (see ``load_file``)
+    - From other quantum chemistry output files via cclib (to be removed in 2.0)
     - Directly from arrays via load_data()
     """
     
@@ -189,13 +191,35 @@ class IRWidget(anywidget.AnyWidget):
     
     def load_file(self, file_path):
         """
-        Load and parse a quantum chemistry output file using cclib.
+        Load vibrational data from a file.
+
+        Structured vibrational files are read directly, and also provide the
+        geometry and normal modes needed by ``MolVisualizerWidget``:
+
+        - Psi4 ``.vibrec`` (JSON): run the frequency job with
+          ``set hessian_write on``.
+        - Molden normal modes (``.molden``, ``.molden_normal_modes``, …).
+          Intensities come from the optional ``[INT]`` section; Psi4's
+          ``set normal_modes_write on`` file has none.
+
+        Any other file is passed to cclib (frequencies and intensities only).
         
         Parameters
         ----------
         file_path : str or Path
-            Path to the calculation output file
+            Path to the file
         """
+        try:
+            vib = readers.read_vibrational_file(file_path)
+        except Exception as e:
+            self.error_message = f"Error loading file: {e}"
+            self.data = {}
+            return
+        if vib is not None:
+            self.error_message = ""
+            self.data = self._data_from_vibrational(vib)
+            return
+
         try:
             import cclib
             
@@ -283,7 +307,10 @@ class IRWidget(anywidget.AnyWidget):
         >>> widget.load_from_psi4_wfn(wfn)
         """
         try:
-            import psi4
+            # Import psi4 itself first: if psi4.driver is already cached in
+            # sys.modules, importing only the submodule wouldn't notice psi4
+            # being unavailable.
+            import psi4  # noqa: F401
             from psi4.driver import qcdb
 
             self.error_message = ""
@@ -309,40 +336,17 @@ class IRWidget(anywidget.AnyWidget):
                 dipder=dipder, project_trans=True, project_rot=True
             )
 
-            # Keep only vibrational modes (discard translations/rotations)
-            vibonly = qcdb.vib.filter_nonvib(vibinfo)
-
-            # Frequencies: complex → signed real (negative = imaginary/TS mode)
-            freqs = qcdb.vib.filter_omega_to_real(vibonly["omega"].data)
-
-            # IR intensities (km/mol); None when dipole derivatives unavailable
-            intensities = None
-            if "IR_intensity" in vibonly and vibonly["IR_intensity"].data is not None:
-                ir_data = vibonly["IR_intensity"].data
-                if ir_data.size > 0:
-                    intensities = ir_data.astype(float)
-
-            # Normal mode Cartesian displacements: (3*nat, n_vib) in Bohr → Angstrom,
-            # reshaped to (n_vib, nat, 3) for per-atom indexing in the frontend.
-            normal_modes = None
-            if "x" in vibonly and vibonly["x"].data is not None:
-                x = vibonly["x"].data * _BOHR_TO_ANGSTROM   # (3*nat, n_vib)
-                n_vib = x.shape[1]
-                normal_modes = x.T.reshape(n_vib, n_atoms, 3).tolist()
-
-            # Atom equilibrium coordinates in Angstrom for 3-D visualisation
-            atoms = [
-                {
-                    "symbol": symbols[i],
-                    "x": float(geom[i, 0] * _BOHR_TO_ANGSTROM),
-                    "y": float(geom[i, 1] * _BOHR_TO_ANGSTROM),
-                    "z": float(geom[i, 2] * _BOHR_TO_ANGSTROM),
-                }
-                for i in range(n_atoms)
-            ]
-
-            formula = self._generate_formula_from_symbols(symbols)
-            self.data = self._prepare_data(freqs, intensities, formula, normal_modes, atoms)
+            ir = vibinfo.get("IR_intensity")
+            vib = readers.from_harmonic_analysis(
+                symbols, geom,
+                omega=vibinfo["omega"].data,
+                x=vibinfo["x"].data,
+                trv=vibinfo["TRV"].data,
+                ir_intensity=None if ir is None or ir.data is None or ir.data.size == 0
+                else ir.data,
+                source="Psi4 wavefunction",
+            )
+            self.data = self._data_from_vibrational(vib)
 
         except ImportError:
             self.error_message = (
@@ -407,6 +411,19 @@ class IRWidget(anywidget.AnyWidget):
             )
         except Exception as e:
             self.error_message = f"Psi4 frequency calculation failed: {e}"
+
+    def _data_from_vibrational(self, vib):
+        """Convert a ``readers.VibrationalData`` into the widget's data dict."""
+        atoms = [
+            {"symbol": sym, "x": float(x), "y": float(y), "z": float(z)}
+            for sym, (x, y, z) in zip(vib.symbols, vib.coords)
+        ]
+        normal_modes = None if vib.displacements is None else vib.displacements.tolist()
+        return self._prepare_data(
+            vib.frequencies, vib.intensities,
+            self._generate_formula_from_symbols(vib.symbols),
+            normal_modes, atoms,
+        )
 
     def _prepare_data(self, frequencies, intensities, formula,
                       normal_modes=None, atoms=None):

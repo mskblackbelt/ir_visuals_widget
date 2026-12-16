@@ -118,21 +118,27 @@ Users must generate a specific file; this is a documented requirement.
 | Gaussian 16 | `.fchk` | `formchk` on the checkpoint (maybe `Freq=SaveNormalModes`) | ⏳ needs sample files |
 | Others | Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional `[INT]`) | Program-specific | Psi4's writer omits `[INT]` (no intensities) |
 
-### Phase A — no external files needed
-- [ ] `ir_widget/readers.py` (numpy only): common result (symbols, coords Å,
+### Phase A — no external files needed ✅
+- [x] `ir_widget/readers.py` (numpy only): common result (symbols, coords Å,
       signed frequencies, intensities or None, displacements Å per mode);
       translation/rotation modes dropped
-- [ ] Psi4 `.vibrec` reader; `load_from_psi4_wfn` shares its conversion
-- [ ] Molden normal-mode reader (intensities optional)
-- [ ] Standardize displacement scale so `view_mode(amplitude=…)` looks the
-      same for every source
-- [ ] `load_file` dispatch by extension + content sniff; `.log`/`.out` →
-      error naming the file to generate for the detected program
-- [ ] File-loaded data populates `atoms`/`displacements` (enables
+- [x] Psi4 `.vibrec` reader; `load_from_psi4_wfn` shares its conversion
+- [x] Molden normal-mode reader (intensities optional; modes < 1 cm⁻¹ dropped)
+- [x] Standardize displacement scale: largest atom displacement per mode
+      = 1, so `amplitude` is that atom's max displacement in Å
+- [x] `load_file` dispatch by extension + content sniff; unrecognized files
+      still go to cclib until Phase C
+- [x] `readers.output_log_message()`: names the file to generate for a
+      detected Psi4/ORCA/Gaussian log (wired into `load_file` in Phase C)
+- [x] File-loaded data populates `atoms`/`displacements` (enables
       `MolVisualizerWidget` from files)
-- [ ] Regenerate H3O+ samples (planar, pyramidal; HF/6-31G(d,p)) as
-      `.vibrec` + `.molden_normal_modes`
-- [ ] Tests: imaginary modes, missing intensities, malformed files
+- [x] Regenerate H3O+ samples (planar, pyramidal; HF/6-31G(d,p)) as
+      `.vibrec` + `.molden_normal_modes` (`examples/sample_data/generate_h3o.py`)
+- [x] Tests: imaginary modes, missing intensities, malformed files;
+      `.vibrec` vs `load_from_psi4_wfn` agree (slow test)
+- Note: away from a stationary point Psi4's own analysis (`.vibrec`) keeps
+  rotations, while `load_from_psi4_wfn` always projects them out; they
+  agree at optimized geometries.
 
 ### Phase B — ORCA and Gaussian (needs user-run calculations)
 - [ ] Provide ORCA and Gaussian 16 inputs: same H3O+ geometries and

@@ -79,12 +79,22 @@ from sample_data import print_molecule_info
 print_molecule_info()  # Lists all available samples
 ```
 
-### Loading from a calculation file (via cclib)
+### Loading from a calculation file
 
 ```python
 from ir_widget import IRWidget
 
-# Load data from a quantum chemistry output file
+# Psi4: run the frequency job with `set hessian_write on`, then load the
+# .vibrec file it writes. Includes geometry and normal modes for 3-D viewing.
+widget = IRWidget(file_path="h3o.vibrec")
+
+# Molden normal-mode files ([FREQ], [FR-COORD], [FR-NORM-COORD], optional
+# [INT]) also work. Psi4's `set normal_modes_write on` file has no [INT]
+# section, so it loads without IR intensities.
+widget = IRWidget(file_path="h3o.molden_normal_modes")
+
+# Other output files are parsed via cclib (frequencies and intensities only).
+# cclib support will be removed in 2.0; see CHANGELOG.md.
 widget = IRWidget(file_path="molecule.log")
 widget
 ```
@@ -93,7 +103,8 @@ widget
 
 For Psi4 1.10+, this is the recommended path — it also populates atom
 geometry and normal-mode displacement vectors needed for 3-D visualization
-(cclib-parsed files and directly-loaded arrays do not include these).
+(`.vibrec` and Molden files include these too; cclib-parsed files and
+directly-loaded arrays do not).
 
 ```python
 import psi4
