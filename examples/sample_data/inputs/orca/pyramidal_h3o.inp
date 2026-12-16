@@ -1,0 +1,12 @@
+# pyramidal H3O+ (minimum): HF/6-31G(d,p) harmonic frequencies at the Psi4-optimized
+# geometry used by examples/sample_data/pyramidal_h3o.vibrec.
+# NoRI turns off ORCA's default RI/COSX approximations (exact integrals).
+# Writes pyramidal_h3o.hess, which IRWidget will read.
+! RHF 6-31G(d,p) Freq TightSCF NoRI
+
+* xyz 1 1
+O  -0.000000026858  -0.000011230866   0.035704259771
+H   0.808211255657  -0.469419531730  -0.189308875274
+H  -0.810738385936  -0.464979424134  -0.189159644020
+H   0.002527556542   0.934577197857  -0.188183993128
+*

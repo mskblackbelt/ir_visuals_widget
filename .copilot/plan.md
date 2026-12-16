@@ -141,7 +141,7 @@ Users must generate a specific file; this is a documented requirement.
   agree at optimized geometries.
 
 ### Phase B — ORCA and Gaussian (needs user-run calculations)
-- [ ] Provide ORCA and Gaussian 16 inputs: same H3O+ geometries and
+- [x] Provide ORCA and Gaussian 16 inputs (`examples/sample_data/inputs/`): same H3O+ geometries and
       HF/6-31G(d,p) as the Psi4 samples, options matched (e.g. no RI/COSX
       in ORCA) so frequencies agree across programs
 - [ ] ORCA `.hess` reader; Gaussian `.fchk` reader, written against the
