@@ -88,6 +88,10 @@ from ir_widget import IRWidget
 # .vibrec file it writes. Includes geometry and normal modes for 3-D viewing.
 widget = IRWidget(file_path="h3o.vibrec")
 
+# Gaussian: run the job with `Freq=SaveNormalModes`, then convert the
+# checkpoint with `formchk h3o.chk h3o.fchk` and load the .fchk file.
+widget = IRWidget(file_path="h3o.fchk")
+
 # Molden normal-mode files ([FREQ], [FR-COORD], [FR-NORM-COORD], optional
 # [INT]) also work. Psi4's `set normal_modes_write on` file has no [INT]
 # section, so it loads without IR intensities.
@@ -103,7 +107,7 @@ widget
 
 For Psi4 1.10+, this is the recommended path — it also populates atom
 geometry and normal-mode displacement vectors needed for 3-D visualization
-(`.vibrec` and Molden files include these too; cclib-parsed files and
+(`.vibrec`, `.fchk` and Molden files include these too; cclib-parsed files and
 directly-loaded arrays do not).
 
 ```python

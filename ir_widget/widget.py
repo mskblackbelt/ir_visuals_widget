@@ -68,8 +68,8 @@ class IRWidget(anywidget.AnyWidget):
     Vibrational data can be loaded in these ways:
     - From a Psi4 wavefunction object via PsiAPI (recommended for Psi4 1.10+)
     - By running a Psi4 frequency calculation directly from the widget
-    - From a structured vibrational file: Psi4 ``.vibrec`` or Molden normal
-      modes (see ``load_file``)
+    - From a structured vibrational file: Psi4 ``.vibrec``, Gaussian
+      ``.fchk`` or Molden normal modes (see ``load_file``)
     - From other quantum chemistry output files via cclib (to be removed in 2.0)
     - Directly from arrays via load_data()
     """
@@ -198,6 +198,8 @@ class IRWidget(anywidget.AnyWidget):
 
         - Psi4 ``.vibrec`` (JSON): run the frequency job with
           ``set hessian_write on``.
+        - Gaussian formatted checkpoint (``.fchk``): run the job with
+          ``Freq=SaveNormalModes``, then convert the ``.chk`` with ``formchk``.
         - Molden normal modes (``.molden``, ``.molden_normal_modes``, …).
           Intensities come from the optional ``[INT]`` section; Psi4's
           ``set normal_modes_write on`` file has none.

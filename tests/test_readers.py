@@ -11,6 +11,7 @@ from ir_widget import IRWidget, MolVisualizerWidget
 from ir_widget import readers
 
 SAMPLES = Path(__file__).resolve().parent.parent / "examples" / "sample_data"
+GAUSSIAN = SAMPLES / "inputs" / "gaussian"
 
 # HF/6-31G(d,p) results, matching the original Psi4 logs.
 PLANAR_FREQS = [-577.7, 1746.6, 1746.6, 3872.2, 4043.6, 4044.0]
@@ -162,6 +163,71 @@ def test_read_molden_rejects_mismatched_sizes(tmp_path):
         readers.read_molden(path)
 
 
+# ── Gaussian .fchk ───────────────────────────────────────────────────────────
+
+# Gaussian 16 B.01 values for the same HF/6-31G(d,p) jobs (planar_h3o.log etc.).
+GAUSSIAN_PLANAR_FREQS = [-577.1546, 1746.5142, 1746.5834, 3872.3914, 4043.8413, 4044.2468]
+GAUSSIAN_PLANAR_INTS = [764.6423, 164.3240, 164.3468, 0.0019, 733.5369, 733.4803]
+
+
+def test_read_fchk_matches_gaussian_log():
+    vib = readers.read_fchk(GAUSSIAN / "planar_h3o.fchk")
+
+    assert vib.source == "Gaussian .fchk"
+    assert vib.symbols == ["O", "H", "H", "H"]
+    assert vib.frequencies == pytest.approx(GAUSSIAN_PLANAR_FREQS, abs=1e-3)
+    assert vib.intensities == pytest.approx(GAUSSIAN_PLANAR_INTS, abs=1e-3)
+    assert vib.displacements.shape == (6, 4, 3)
+    assert np.linalg.norm(vib.displacements, axis=2).max(axis=1) == pytest.approx(1.0)
+    # Standard orientation from the log, in Å: first H at (0.836337, -0.467896, 0).
+    assert vib.coords[1] == pytest.approx([0.836337, -0.467896, 0.0], abs=1e-5)
+
+
+@pytest.mark.parametrize("name", ["planar_h3o", "pyramidal_h3o"])
+def test_fchk_agrees_with_psi4_vibrec(name):
+    gaussian = readers.read_fchk(GAUSSIAN / f"{name}.fchk")
+    psi4 = readers.read_vibrec(SAMPLES / f"{name}.vibrec")
+
+    assert gaussian.symbols == psi4.symbols
+    assert gaussian.frequencies == pytest.approx(psi4.frequencies, abs=1.0)
+    assert gaussian.intensities == pytest.approx(psi4.intensities, abs=0.5)
+    # The programs orient the molecule differently; compare distances.
+    assert _distances(gaussian.coords) == pytest.approx(_distances(psi4.coords), abs=1e-6)
+    # Non-degenerate modes (0 and 3) are unique up to sign and orientation,
+    # so each atom moves by the same amount in both programs.
+    for k in (0, 3):
+        assert np.linalg.norm(gaussian.displacements[k], axis=1) == pytest.approx(
+            np.linalg.norm(psi4.displacements[k], axis=1), abs=0.01)
+
+
+def _fchk_without_vibrations(src, dst):
+    out, skip = [], False
+    for line in src.read_text().splitlines():
+        if line and not line[0].isspace():
+            skip = line.startswith(("Vib-E2", "Vib-Modes"))
+        if not skip:
+            out.append(line)
+    dst.write_text("\n".join(out) + "\n")
+
+
+def test_read_fchk_without_normal_modes_explains_keyword(tmp_path):
+    path = tmp_path / "no_modes.fchk"
+    _fchk_without_vibrations(GAUSSIAN / "planar_h3o.fchk", path)
+
+    with pytest.raises(ValueError, match="Freq=SaveNormalModes"):
+        readers.read_fchk(path)
+
+
+def test_read_fchk_rejects_truncated_array(tmp_path):
+    lines = (GAUSSIAN / "planar_h3o.fchk").read_text().splitlines()
+    cut = next(i for i, line in enumerate(lines) if line.startswith("Vib-Modes"))
+    path = tmp_path / "truncated.fchk"
+    path.write_text("\n".join(lines[:cut + 3]) + "\n")
+
+    with pytest.raises(ValueError, match="malformed formatted checkpoint"):
+        readers.read_fchk(path)
+
+
 # ── dispatch ─────────────────────────────────────────────────────────────────
 
 def test_read_vibrational_file_detects_formats_without_extensions(tmp_path):
@@ -169,9 +235,12 @@ def test_read_vibrational_file_detects_formats_without_extensions(tmp_path):
     shutil.copy(SAMPLES / "planar_h3o.vibrec", vibrec)
     molden = tmp_path / "result.txt"
     shutil.copy(SAMPLES / "planar_h3o.molden_normal_modes", molden)
+    fchk = tmp_path / "result.dat"
+    shutil.copy(GAUSSIAN / "planar_h3o.fchk", fchk)
 
     assert readers.read_vibrational_file(vibrec).source == "Psi4 .vibrec"
     assert readers.read_vibrational_file(molden).source == "Molden"
+    assert readers.read_vibrational_file(fchk).source == "Gaussian .fchk"
 
 
 def test_read_vibrational_file_returns_none_for_other_files(tmp_path):
@@ -230,6 +299,18 @@ def test_load_file_vibrec_populates_geometry_and_modes():
     assert [m["frequency"] for m in modes] == pytest.approx(PYRAMIDAL_FREQS, abs=0.1)
     assert [m["intensity"] for m in modes] == pytest.approx(PYRAMIDAL_INTS, abs=0.1)
     assert np.array(modes[0]["displacements"]).shape == (4, 3)
+
+
+def test_load_file_fchk_populates_geometry_and_modes():
+    widget = IRWidget(GAUSSIAN / "pyramidal_h3o.fchk", full_range=True)
+
+    assert widget.error_message == ""
+    assert widget.data["formula"] == "H3O"
+    modes = widget.data["modes"]
+    assert [m["frequency"] for m in modes] == pytest.approx(PYRAMIDAL_FREQS, abs=1.0)
+    assert [m["intensity"] for m in modes] == pytest.approx(PYRAMIDAL_INTS, abs=0.5)
+    assert np.array(modes[0]["displacements"]).shape == (4, 3)
+    assert (widget.x_min, widget.x_max) == (400, 4100)  # highest mode 3995.8 cm⁻¹
 
 
 def test_load_file_vibrec_works_with_mol_visualizer():

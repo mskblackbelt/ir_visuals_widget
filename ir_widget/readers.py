@@ -16,6 +16,11 @@ Molden normal modes (``.molden``, ``.molden_normal_modes``, …)
     sections of the Molden format. Psi4 writes one with
     ``set normal_modes_write on``, but without ``[INT]``, so it carries no
     IR intensities.
+``.fchk`` / ``.fch`` (Gaussian formatted checkpoint)
+    Written by ``formchk`` from the ``.chk`` of a ``Freq`` job; the
+    ``Vib-E2`` and ``Vib-Modes`` fields need ``Freq=SaveNormalModes``.
+    Contains frequencies, IR intensities, normal modes, and the geometry
+    (in Gaussian's standard orientation, the same frame as the modes).
 
 All readers return a :class:`VibrationalData`, with the same units and
 conventions whatever the source.
@@ -38,6 +43,18 @@ MOLDEN_EXTENSIONS = (".molden", ".molden_normal_modes", ".mold", ".mol_nm")
 # Molden files have no translation/rotation labels, so modes this close to
 # zero (cm⁻¹) are treated as translations/rotations and dropped.
 _MOLDEN_ZERO_FREQ = 1.0
+
+#: File extensions recognized as Gaussian formatted checkpoints.
+FCHK_EXTENSIONS = (".fchk", ".fch")
+
+#: Element symbols indexed by atomic number (index 0 is a placeholder).
+ELEMENTS = (
+    "X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co "
+    "Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te "
+    "I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir "
+    "Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No "
+    "Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+).split()
 
 
 @dataclass
@@ -296,6 +313,111 @@ def read_molden(path) -> VibrationalData:
     )
 
 
+# ── Gaussian formatted checkpoint ────────────────────────────────────────────
+
+# Rows of the Vib-E2 field, each one value per mode (Gaussian 16 layout).
+_FCHK_E2_FREQ = 0
+_FCHK_E2_IR = 3
+
+
+def _fchk_fields(text: str, wanted) -> dict:
+    """
+    Parse the numeric fields named in *wanted* from formatted-checkpoint text.
+
+    Each field starts with a header line: the name in columns 1–40, the type
+    (``I``, ``R``, ``C``, ``L`` or ``H``) in column 44 and, for arrays,
+    ``N=`` and the element count; scalars give their value on the header line
+    instead. Array values follow on indented lines. Returns ``{name: int,
+    float or ndarray}`` for the wanted integer and real fields found.
+    """
+    fields = {}
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if not line or line[0].isspace() or len(line) < 44:
+            continue
+        name, kind, rest = line[:40].strip(), line[43], line[44:]
+        if name not in wanted or kind not in "IR":
+            continue
+        cast = int if kind == "I" else float
+        if rest[3:5] == "N=":
+            count = int(rest[5:])
+            values = []
+            while len(values) < count and i < len(lines):
+                values.extend(lines[i].split())
+                i += 1
+            if len(values) != count:
+                raise ValueError(f"field '{name}' has {len(values)} values, expected {count}")
+            fields[name] = np.array(values, dtype=int if kind == "I" else float)
+        else:
+            fields[name] = cast(rest.split()[0])
+    return fields
+
+
+def read_fchk(path) -> VibrationalData:
+    """
+    Read the vibrational analysis from a Gaussian formatted checkpoint.
+
+    Uses ``Atomic numbers``, ``Current cartesian coordinates`` (Bohr),
+    ``Number of Normal Modes``, ``Vib-E2`` (frequencies and IR intensities)
+    and ``Vib-Modes``. Imaginary frequencies are already negative in the
+    file.
+
+    Raises
+    ------
+    ValueError
+        If the vibrational fields are missing (the job wasn't run with
+        ``Freq=SaveNormalModes``) or the fields disagree in size.
+    """
+    path = pathlib.Path(path)
+    wanted = {"Atomic numbers", "Current cartesian coordinates",
+              "Number of Normal Modes", "Vib-E2", "Vib-Modes"}
+    try:
+        f = _fchk_fields(path.read_text(encoding="utf-8", errors="replace"), wanted)
+    except ValueError as exc:
+        raise ValueError(f"{path.name}: malformed formatted checkpoint ({exc})") from exc
+
+    for name in ("Atomic numbers", "Current cartesian coordinates"):
+        if name not in f:
+            raise ValueError(f"{path.name} has no '{name}' field; is it a Gaussian .fchk file?")
+    if "Vib-E2" not in f or "Vib-Modes" not in f:
+        raise ValueError(
+            f"{path.name} has no vibrational data (Vib-E2/Vib-Modes). Run the "
+            "frequency job with Freq=SaveNormalModes, then convert the .chk "
+            "with formchk."
+        )
+
+    numbers = f["Atomic numbers"]
+    n_atoms = len(numbers)
+    try:
+        symbols = [ELEMENTS[z] for z in numbers]
+    except IndexError as exc:
+        raise ValueError(f"{path.name}: unknown atomic number in {list(numbers)}") from exc
+    coords = f["Current cartesian coordinates"].reshape(n_atoms, 3)
+
+    e2, modes = f["Vib-E2"], f["Vib-Modes"]
+    n_modes = f.get("Number of Normal Modes", len(modes) // (3 * n_atoms))
+    if len(modes) != n_modes * n_atoms * 3 or len(e2) < (_FCHK_E2_IR + 1) * n_modes:
+        raise ValueError(
+            f"{path.name}: Vib-E2 ({len(e2)} values) and Vib-Modes "
+            f"({len(modes)} values) don't match {n_modes} modes of {n_atoms} atoms."
+        )
+
+    def row(k):
+        return e2[k * n_modes:(k + 1) * n_modes].copy()
+
+    return VibrationalData(
+        symbols=symbols,
+        coords=coords * BOHR_TO_ANGSTROM,
+        frequencies=row(_FCHK_E2_FREQ),
+        intensities=row(_FCHK_E2_IR),
+        displacements=normalize_displacements(modes.reshape(n_modes, n_atoms, 3)),
+        source="Gaussian .fchk",
+    )
+
+
 # ── dispatch ─────────────────────────────────────────────────────────────────
 
 def _sniff(path: pathlib.Path, size: int = 4096) -> str:
@@ -317,7 +439,8 @@ def read_vibrational_file(path) -> "VibrationalData | None":
     Read *path* with the matching reader, or return ``None`` if no reader
     recognizes it.
 
-    The file extension is checked first (``.vibrec``, Molden extensions);
+    The file extension is checked first (``.vibrec``, ``.fchk``, Molden
+    extensions);
     otherwise the start of the file is inspected. A missing file with an
     unrecognized extension also returns ``None``.
     """
@@ -327,6 +450,8 @@ def read_vibrational_file(path) -> "VibrationalData | None":
         return read_vibrec(path)
     if suffix in MOLDEN_EXTENSIONS:
         return read_molden(path)
+    if suffix in FCHK_EXTENSIONS:
+        return read_fchk(path)
 
     if not path.is_file():
         return None
@@ -336,6 +461,8 @@ def read_vibrational_file(path) -> "VibrationalData | None":
     lowered = head.lower()
     if "[molden format]" in lowered or "[fr-norm-coord]" in lowered or "[freq]" in lowered:
         return read_molden(path)
+    if re.search(r"^Number of atoms\s+I\s+\d", head, re.MULTILINE):
+        return read_fchk(path)
     return None
 
 

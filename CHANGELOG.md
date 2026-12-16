@@ -15,12 +15,18 @@ All notable changes to the IR Vibrational Widget project.
   used by `load_file()`:
   - Psi4 `.vibrec` JSON (`set hessian_write on`): frequencies, IR
     intensities, geometry, and normal modes.
+  - Gaussian formatted checkpoints (`.fchk`/`.fch`, from `formchk` after a
+    `Freq=SaveNormalModes` job): frequencies, IR intensities, geometry, and
+    normal modes.
   - Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional
     `[INT]`). Modes below 1 cm⁻¹ are dropped as translations/rotations.
   Files loaded this way include `atoms` and per-mode `displacements`, so
   they work with `MolVisualizerWidget`. Other files still go through cclib.
 - `examples/sample_data/generate_h3o.py` and the H3O+ `.vibrec`,
   `.molden_normal_modes`, and `.out` files it produces.
+- Gaussian 16 inputs, logs and `.fchk` files for the same H3O+ jobs
+  (`examples/sample_data/inputs/gaussian/`); they agree with Psi4 within
+  1 cm⁻¹ and 0.5 km/mol.
 
 ### Changed
 - Normal-mode displacements are scaled so the largest single-atom

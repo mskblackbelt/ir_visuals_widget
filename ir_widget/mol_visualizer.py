@@ -930,7 +930,7 @@ class MolVisualizerWidget:
     Molecular structure and vibrational mode visualiser backed by py3Dmol.
 
     Create from an :class:`~ir_widget.IRWidget` whose data was loaded via
-    :meth:`~ir_widget.IRWidget.load_file` (Psi4 ``.vibrec`` or Molden file),
+    :meth:`~ir_widget.IRWidget.load_file` (Psi4 ``.vibrec``, Gaussian ``.fchk`` or Molden file),
     :meth:`~ir_widget.IRWidget.load_from_psi4_wfn` or
     :meth:`~ir_widget.IRWidget.run_psi4_frequency` (those methods populate
     atom coordinates and normal-mode displacement vectors). Displacements are
@@ -1404,8 +1404,8 @@ class MolVisualizerWidget:
         if "atoms" not in self.data or not self.data["atoms"]:
             raise ValueError(
                 "Atom coordinates are not available.\n"
-                "Load data with IRWidget.load_file() (Psi4 .vibrec or Molden "
-                "file), IRWidget.load_from_psi4_wfn() or "
+                "Load data with IRWidget.load_file() (Psi4 .vibrec, Gaussian "
+                ".fchk or Molden file), IRWidget.load_from_psi4_wfn() or "
                 "IRWidget.run_psi4_frequency() to obtain geometry."
             )
 
@@ -1419,7 +1419,7 @@ class MolVisualizerWidget:
         if "displacements" not in modes[mode_index]:
             raise ValueError(
                 f"Mode {mode_index} has no displacement vectors.\n"
-                "Load data with IRWidget.load_file() (Psi4 .vibrec or Molden "
-                "file), IRWidget.load_from_psi4_wfn() or "
+                "Load data with IRWidget.load_file() (Psi4 .vibrec, Gaussian "
+                ".fchk or Molden file), IRWidget.load_from_psi4_wfn() or "
                 "IRWidget.run_psi4_frequency() to obtain normal modes."
             )

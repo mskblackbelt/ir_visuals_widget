@@ -115,7 +115,7 @@ Users must generate a specific file; this is a documented requirement.
 |---|---|---|---|
 | Psi4 | `<name>.vibrec` (JSON) | `set hessian_write on` | ✅ 2026-12-16: has molecule geometry (a0), `omega` as [re, im] pairs (cm⁻¹), `IR_intensity` (km/mol), `x` normal modes ("normalized un-mass-weighted", a0, flat 3N×ndof), `TRV` labels |
 | ORCA | `<name>.hess` | Written by any `Freq` job | ⏳ needs sample files |
-| Gaussian 16 | `.fchk` | `formchk` on the checkpoint (maybe `Freq=SaveNormalModes`) | ⏳ needs sample files |
+| Gaussian 16 | `.fchk` | `Freq=SaveNormalModes`, then `formchk` on the checkpoint | ✅ 2026-12-16 (G16 B.01): `Atomic numbers`, `Current cartesian coordinates` (a0, standard orientation = mode frame), `Vib-E2` rows of n_modes (freq with imaginary negative, red. mass, force const, IR km/mol, …), `Vib-Modes` (n_modes × 3N, Cartesian) |
 | Others | Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional `[INT]`) | Program-specific | Psi4's writer omits `[INT]` (no intensities) |
 
 ### Phase A — no external files needed ✅
@@ -144,10 +144,13 @@ Users must generate a specific file; this is a documented requirement.
 - [x] Provide ORCA and Gaussian 16 inputs (`examples/sample_data/inputs/`): same H3O+ geometries and
       HF/6-31G(d,p) as the Psi4 samples, options matched (e.g. no RI/COSX
       in ORCA) so frequencies agree across programs
-- [ ] ORCA `.hess` reader; Gaussian `.fchk` reader, written against the
-      real files
-- [ ] Cross-program test: same molecule → same frequencies/intensities and
-      equivalent normalized modes
+- [x] Gaussian `.fchk` reader, written against the real G16 files
+      (`.fchk`/`.fch` extensions plus content sniff)
+- [x] Cross-program test (Gaussian vs Psi4): frequencies within 1 cm⁻¹,
+      intensities within 0.5 km/mol, same interatomic distances, and
+      matching per-atom amplitudes for the non-degenerate modes
+- [ ] ORCA `.hess` reader and cross-program test (paused: ORCA not yet
+      running on the user's machine)
 
 ### Phase C — remove cclib and release
 - [ ] Drop cclib from `pixi.toml`, the Psi4 compat parser, cclib-mocking tests
