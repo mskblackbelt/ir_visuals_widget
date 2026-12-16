@@ -219,6 +219,11 @@ widget.fwhm = 20.0
 # Set the wavenumber range
 widget.x_min = 500    # Minimum wavenumber (cm⁻¹)
 widget.x_max = 3500   # Maximum wavenumber (cm⁻¹)
+
+# Or widen the axis automatically to show every vibration, including any
+# outside the default 400–4000 cm⁻¹ mid-IR window (e.g. O–H stretches in H3O+)
+widget = IRWidget("output.log", full_range=True)
+widget.full_range = False   # back to the previous x_min/x_max
 ```
 
 ### Toggle display elements
@@ -319,6 +324,11 @@ if 'atoms' in data:
 - `fwhm` (float): Full-width at half-maximum in cm⁻¹ (default: 15.0)
 - `x_min` (float): Minimum wavenumber in cm⁻¹ (default: 400.0)
 - `x_max` (float): Maximum wavenumber in cm⁻¹ (default: 4000.0)
+- `full_range` (bool): Widen `x_min`/`x_max` automatically to include every
+  real-frequency mode plus its broadened wings, out to where each peak falls below 1% of the
+  strongest peak (default: False). Never narrower than 400–4000 cm⁻¹; imaginary modes are
+  ignored. Recomputed when `data`, `broadening`, or `fwhm` change; switching it off restores
+  the previous range
 - `resolution` (float): Spectrum resolution in points per cm⁻¹ (default: 1.0)
 
 #### Output Properties
