@@ -6,6 +6,60 @@ import numpy as np
 _BOHR_TO_ANGSTROM = 0.52917721067
 
 
+def _read_ccdata(cclib, path):
+    """
+    Parse *path* with cclib, working around cclib 1.8.1 bugs with Psi4 1.10.
+
+    Psi4 output goes through a patched parser (see ``_psi4_compat_parser``);
+    everything else goes through ``cclib.io.ccread`` unchanged.
+    """
+    log = cclib.io.ccopen(path)
+    if isinstance(log, cclib.parser.Psi4):
+        return _psi4_compat_parser(cclib)(path).parse()
+    return cclib.io.ccread(path)
+
+
+_PSI4_COMPAT = None
+
+
+def _psi4_compat_parser(cclib):
+    """
+    Return a subclass of cclib's Psi4 parser that tolerates Psi4 1.10 output.
+
+    cclib 1.8.1 (and its unreleased 1.9 branch, as of 2026-12) fails on two
+    things Psi4 1.10 conda builds print:
+
+    - ``Git: Rev {} zzzzzzz`` turns into the invalid version
+      ``1!1.10.dev+-zzzzzzz`` and raises ``InvalidVersion``.
+    - The reworded ``Thermochemistry Energy Analysis`` block (``Vibrational
+      ZPVE`` rather than ``Vibrational ZPE``) trips an assertion. That block
+      only gives the zero-point energy, which this widget does not use, so it
+      is skipped.
+    """
+    global _PSI4_COMPAT
+    if _PSI4_COMPAT is not None:
+        return _PSI4_COMPAT
+
+    import re
+    from packaging.version import InvalidVersion, parse as parse_version
+
+    class _Psi4Compat(cclib.parser.Psi4):
+        def extract(self, inputfile, line):
+            if "Thermochemistry Energy Analysis" in line:
+                return
+            try:
+                super().extract(inputfile, line)
+            except InvalidVersion:
+                # parse_version is the last statement of the version block, so
+                # only package_version is missing; rebuild it from the numbers.
+                raw = self.metadata.get("package_version", "")
+                match = re.search(r"\d+(?:\.\d+)*", raw.split("!")[-1])
+                self.package_version = parse_version(match.group(0) if match else "0")
+
+    _PSI4_COMPAT = _Psi4Compat
+    return _PSI4_COMPAT
+
+
 class IRWidget(anywidget.AnyWidget):
     """
     A widget for displaying IR vibrational frequencies and spectra from
@@ -36,16 +90,96 @@ class IRWidget(anywidget.AnyWidget):
         default_value="lorentzian"
     ).tag(sync=True)
     fwhm = traitlets.Float(15.0).tag(sync=True)  # Full-width at half-maximum in cm⁻¹
+    # Default window is the mid-IR range accessible to typical FTIR instruments.
     x_min = traitlets.Float(400.0).tag(sync=True)  # Minimum wavenumber
     x_max = traitlets.Float(4000.0).tag(sync=True)  # Maximum wavenumber
     resolution = traitlets.Float(1.0).tag(sync=True)  # Points per cm⁻¹
-    
+    # When True, x_min/x_max are widened automatically so every real vibration
+    # (plus its broadened wings) is visible. See _compute_full_range().
+    full_range = traitlets.Bool(False).tag(sync=True)
+
+    # Fraction of the strongest peak below which a wing counts as "zero".
+    _WING_CUTOFF = 0.01
+    # Edge margin (cm⁻¹) used for stick spectra, which have no wings.
+    _STICK_MARGIN = 100.0
+    # Auto-range limits are rounded outward to a multiple of this (cm⁻¹).
+    _RANGE_ROUNDING = 100.0
+
     def __init__(self, file_path=None, **kwargs):
+        # The window to restore when full_range is switched off.
+        self._manual_range = (
+            float(kwargs.get("x_min", self.__class__.x_min.default_value)),
+            float(kwargs.get("x_max", self.__class__.x_max.default_value)),
+        )
         super().__init__(**kwargs)
         if file_path:
-            self.file_path = file_path
+            self.file_path = str(file_path)
             self.load_file(file_path)
-    
+        self._apply_full_range()
+
+    @traitlets.observe("full_range")
+    def _on_full_range_change(self, change):
+        if change["new"]:
+            self._manual_range = (self.x_min, self.x_max)
+            self._apply_full_range()
+        else:
+            with self.hold_sync():
+                self.x_min, self.x_max = self._manual_range
+
+    @traitlets.observe("data", "broadening", "fwhm")
+    def _on_spectrum_inputs_change(self, change):
+        self._apply_full_range()
+
+    def _apply_full_range(self):
+        """Set x_min/x_max from the data when ``full_range`` is enabled."""
+        if not self.full_range:
+            return
+        bounds = self._compute_full_range()
+        if bounds is not None:
+            with self.hold_sync():
+                self.x_min, self.x_max = bounds
+
+    def _compute_full_range(self):
+        """
+        Return ``(x_min, x_max)`` covering the default window plus every
+        real-frequency mode, or ``None`` if there is no data.
+
+        Each mode is padded by the distance at which its broadened line shape
+        falls below ``_WING_CUTOFF`` of the strongest mode's intensity (but
+        never less than one FWHM), so the trace reaches approximately zero at
+        the plot edges. Stick spectra get a fixed ``_STICK_MARGIN``. Imaginary
+        (negative) frequencies are ignored, the lower bound never goes below
+        0 cm⁻¹, and the result never shrinks the default 400–4000 cm⁻¹ window.
+        """
+        modes = (self.data or {}).get("modes") or []
+        freqs = np.array([m["frequency"] for m in modes], dtype=float)
+        ints = np.abs(np.array([m["intensity"] for m in modes], dtype=float))
+        real = freqs > 0
+        freqs, ints = freqs[real], ints[real]
+        if freqs.size == 0:
+            return None
+
+        i_max = ints.max()
+        if self.broadening == "none" or i_max <= 0:
+            pad = np.full_like(freqs, self._STICK_MARGIN)
+        else:
+            # Ratio of each peak height to the "approximately zero" level.
+            ratio = np.maximum(ints / (self._WING_CUTOFF * i_max), 1.0)
+            if self.broadening == "lorentzian":
+                gamma = self.fwhm / 2.0
+                pad = gamma * np.sqrt(ratio - 1.0)
+            else:  # gaussian
+                sigma = self.fwhm / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+                pad = sigma * np.sqrt(2.0 * np.log(ratio))
+            pad = np.maximum(pad, self.fwhm)
+
+        step = self._RANGE_ROUNDING
+        lo = np.floor((freqs - pad).min() / step) * step
+        hi = np.ceil((freqs + pad).max() / step) * step
+        default_lo = self.__class__.x_min.default_value
+        default_hi = self.__class__.x_max.default_value
+        return float(max(0.0, min(lo, default_lo))), float(max(hi, default_hi))
+
     @traitlets.observe("file_path")
     def _on_file_path_change(self, change):
         """Automatically load data when file_path changes."""
@@ -68,7 +202,7 @@ class IRWidget(anywidget.AnyWidget):
             self.error_message = ""
             
             # Parse the file
-            parser = cclib.io.ccread(str(file_path))
+            parser = _read_ccdata(cclib, str(file_path))
             
             if parser is None:
                 self.error_message = f"Unable to parse file: {file_path}"

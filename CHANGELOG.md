@@ -2,6 +2,26 @@
 
 All notable changes to the IR Vibrational Widget project.
 
+## [Unreleased]
+
+### Added
+- `IRWidget.full_range` (default `False`): automatically widens the
+  wavenumber axis beyond the default 400–4000 cm⁻¹ mid-IR window so every
+  real-frequency mode is visible. Each mode gets padding out to where its Lorentzian/Gaussian
+  peak drops below 1% of the strongest peak (at least one FWHM; 100 cm⁻¹
+  for stick spectra), and the limits are rounded outward to 100 cm⁻¹. Switching it off restores
+  the previous `x_min`/`x_max`.
+
+### Fixed
+- `load_file()` reads Psi4 1.10 output again. cclib is pinned back to the
+  1.8.1 release (`>=1.8.1,<2`, conda-forge); the v2 `main` branch it had been
+  switched to has no vibrational parser, so `load_file()` returned no
+  frequencies for any program. Psi4 files go through a small subclass of
+  cclib's Psi4 parser that works around two cclib bugs with Psi4 1.10 conda
+  builds: the `Git: Rev {} …` version line (`InvalidVersion`) and the
+  reworded thermochemistry block (`Vibrational ZPVE` assertion).
+- `IRWidget(file_path=Path(...))` no longer raises a `TraitError`.
+
 ## [1.1.0] - 2026-07-15
 
 A second major phase of work on top of 1.0.0: direct Psi4 integration, a full
