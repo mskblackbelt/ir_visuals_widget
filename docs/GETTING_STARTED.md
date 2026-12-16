@@ -57,19 +57,21 @@ widget
 ```python
 from ir_widget import IRWidget
 
-# Load from a quantum chemistry output file
-widget = IRWidget(file_path="path/to/your/calculation.log")
+# Load the structured file your frequency job wrote
+widget = IRWidget(file_path="path/to/your/calculation.vibrec")
 widget
 ```
 
-Supported file formats (via cclib):
-- Gaussian (.log, .out, .fchk)
-- ORCA (.out)
-- Psi4 (.out)
-- NWChem (.out)
-- GAMESS (.log, .out)
-- Q-Chem (.out)
-- And many more!
+The widget reads structured vibrational files, not text output logs, so the
+frequency job needs one extra setting:
+- **Psi4**: `set hessian_write on` → load the `.vibrec` file
+- **Gaussian 16**: `Freq=SaveNormalModes`, then `formchk name.chk name.fchk`
+  → load the `.fchk` file
+- **Other programs**: a Molden normal-mode file (`[FREQ]`, `[FR-COORD]`,
+  `[FR-NORM-COORD]`, optional `[INT]` for intensities)
+
+See [Preparing input files](../README.md#preparing-input-files) in the README
+for details. ORCA `.hess` support is planned.
 
 ### Customize the Display
 
@@ -181,17 +183,19 @@ widget.x_max = 1800
 ### Widget doesn't display
 Make sure you're in a Jupyter or Marimo notebook environment. The widget won't render in a regular Python script.
 
-### File parsing fails
-Check that:
-1. cclib is installed: `pixi run python -c "import cclib; print(cclib.__version__)"`
-2. The file contains vibrational frequency data
-3. The file format is supported by cclib
+### File loading fails
+Read `widget.error_message`. Common causes:
+1. You loaded a text output log (`.log`, `.out`). The message names the file
+   to generate instead (for Psi4, Gaussian and ORCA logs).
+2. A Gaussian `.fchk` without normal modes: rerun with `Freq=SaveNormalModes`.
+3. A Molden file without `[FREQ]`, `[FR-COORD]` and `[FR-NORM-COORD]`
+   sections (orbital-only Molden files have none).
 
 ### Loading from Psi4 instead
 For Psi4 1.10+, `IRWidget.load_from_psi4_wfn(wfn)` and
 `IRWidget.run_psi4_frequency(...)` are the recommended path — they also
 populate atom geometry and normal-mode displacements needed for the 3-D
-`MolVisualizerWidget` viewers, which cclib-parsed files do not. See the main
+`MolVisualizerWidget` viewers, without writing files. See the main
 [README.md](../README.md) for examples.
 
 ### Spectrum looks wrong
@@ -214,6 +218,7 @@ If you encounter issues:
 1. Check that all dependencies are installed: `pixi install`
 2. Run the automated test suite: `pixi run pytest`
 3. Try the example notebooks to see if they work
-4. Check the cclib documentation for supported file formats
+4. Check [Preparing input files](../README.md#preparing-input-files) for the
+   settings each program needs
 
 Happy spectroscopy! 📊🔬

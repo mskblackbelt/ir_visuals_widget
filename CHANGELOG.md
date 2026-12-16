@@ -4,6 +4,21 @@ All notable changes to the IR Vibrational Widget project.
 
 ## [Unreleased]
 
+Planned as 2.0.0: `load_file()` no longer uses cclib. See *Migrating from 1.x*
+below.
+
+### Migrating from 1.x
+- Text output logs (`.log`, `.out`) no longer load. Generate a structured
+  file from the frequency job instead (README: *Preparing input files*):
+  - Psi4: `set hessian_write on` → `.vibrec`
+  - Gaussian 16: `Freq=SaveNormalModes`, then `formchk` → `.fchk`
+  - Other programs: a Molden normal-mode file
+- Loading a log now sets `error_message` to the file to generate instead.
+- ORCA isn't supported yet (`.hess` reader planned). NWChem, GAMESS, Q-Chem
+  and other programs cclib read need a Molden normal-mode file.
+- cclib is no longer installed with the pixi environment; remove it from your
+  own environment if nothing else needs it.
+
 ### Added
 - `IRWidget.full_range` (default `False`): automatically widens the
   wavenumber axis beyond the default 400–4000 cm⁻¹ mid-IR window so every
@@ -21,7 +36,7 @@ All notable changes to the IR Vibrational Widget project.
   - Molden normal modes (`[FREQ]`, `[FR-COORD]`, `[FR-NORM-COORD]`, optional
     `[INT]`). Modes below 1 cm⁻¹ are dropped as translations/rotations.
   Files loaded this way include `atoms` and per-mode `displacements`, so
-  they work with `MolVisualizerWidget`. Other files still go through cclib.
+  they work with `MolVisualizerWidget`.
 - `examples/sample_data/generate_h3o.py` and the H3O+ `.vibrec`,
   `.molden_normal_modes`, and `.out` files it produces.
 - Gaussian 16 inputs, logs and `.fchk` files for the same H3O+ jobs
@@ -35,15 +50,14 @@ All notable changes to the IR Vibrational Widget project.
   documented. Psi4 modes previously peaked at roughly 0.2–0.4 × `amplitude`,
   so animations at the same `amplitude` are now larger.
 - `load_from_psi4_wfn` shares its conversion code with the `.vibrec` reader.
+- `load_file()` on a text log, an unrecognized file or a missing file clears
+  `data` and sets `error_message` (the file to generate, or "File not found").
+
+### Removed
+- cclib: the dependency, the cclib parsing path in `load_file()`, and the
+  Psi4 1.10 workaround parser added after 1.1.0.
 
 ### Fixed
-- `load_file()` reads Psi4 1.10 output again. cclib is pinned back to the
-  1.8.1 release (`>=1.8.1,<2`, conda-forge); the v2 `main` branch it had been
-  switched to has no vibrational parser, so `load_file()` returned no
-  frequencies for any program. Psi4 files go through a small subclass of
-  cclib's Psi4 parser that works around two cclib bugs with Psi4 1.10 conda
-  builds: the `Git: Rev {} …` version line (`InvalidVersion`) and the
-  reworded thermochemistry block (`Vibrational ZPVE` assertion).
 - `IRWidget(file_path=Path(...))` no longer raises a `TraitError`.
 
 ## [1.1.0] - 2026-07-15

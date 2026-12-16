@@ -20,8 +20,9 @@ and molecular orbital isosurfaces.
 - ⚛️ **Direct Psi4 integration** — load vibrational data, geometry, and normal
   modes straight from a `psi4.frequency(..., return_wfn=True)` result, or run
   the calculation from inside the widget
-- 📁 **Wide file-format support** via cclib (Gaussian, ORCA, Psi4, NWChem,
-  GAMESS, Q-Chem, and more)
+- 📁 **Structured file loading** — Psi4 `.vibrec`, Gaussian `.fchk` and
+  Molden normal-mode files, read directly with numpy (see
+  [Preparing input files](#preparing-input-files))
 - 🎨 **Clean, scientific styling** optimized for notebooks
 - 🪟 **Works in both JupyterLab and Marimo** (including the 3-D viewers)
 - 🧪 **Sample data included** for 7 common molecules (H₂O, CO₂, CH₄, NH₃, C₂H₄, C₆H₆, C₃H₆O)
@@ -42,7 +43,6 @@ This widget requires:
 - anywidget, numpy
 
 Optional, for the extra features:
-- cclib (file parsing)
 - psi4 (direct PsiAPI data loading / in-widget frequency calculations)
 - py3Dmol (3-D structure/mode/orbital visualization)
 
@@ -54,7 +54,7 @@ pixi install
 
 Or with pip, picking only what you need:
 ```bash
-pip install anywidget numpy cclib psi4 py3Dmol
+pip install anywidget numpy psi4 py3Dmol
 ```
 
 ## Quick Start
@@ -81,6 +81,10 @@ print_molecule_info()  # Lists all available samples
 
 ### Loading from a calculation file
 
+Files are loaded from the structured vibrational file each program can write,
+not from its text output log. See [Preparing input files](#preparing-input-files)
+for the settings that write them.
+
 ```python
 from ir_widget import IRWidget
 
@@ -96,18 +100,17 @@ widget = IRWidget(file_path="h3o.fchk")
 # [INT]) also work. Psi4's `set normal_modes_write on` file has no [INT]
 # section, so it loads without IR intensities.
 widget = IRWidget(file_path="h3o.molden_normal_modes")
-
-# Other output files are parsed via cclib (frequencies and intensities only).
-# cclib support will be removed in 2.0; see CHANGELOG.md.
-widget = IRWidget(file_path="molecule.log")
 widget
+
+# Text logs aren't read; error_message names the file to generate instead.
+IRWidget(file_path="h3o.log").error_message
 ```
 
 ### Loading directly from a Psi4 calculation
 
 For Psi4 1.10+, this is the recommended path — it also populates atom
 geometry and normal-mode displacement vectors needed for 3-D visualization
-(`.vibrec`, `.fchk` and Molden files include these too; cclib-parsed files and
+(`.vibrec`, `.fchk` and Molden files include these too;
 directly-loaded arrays do not).
 
 ```python
@@ -237,7 +240,7 @@ widget.x_max = 3500   # Maximum wavenumber (cm⁻¹)
 
 # Or widen the axis automatically to show every vibration, including any
 # outside the default 400–4000 cm⁻¹ mid-IR window (e.g. O–H stretches in H3O+)
-widget = IRWidget("output.log", full_range=True)
+widget = IRWidget("h3o.vibrec", full_range=True)
 widget.full_range = False   # back to the previous x_min/x_max
 ```
 
@@ -267,24 +270,39 @@ pixi run jupyter lab examples/ir_widget_example.ipynb
 
 See also `docs/GETTING_STARTED.md` and `docs/IMPLEMENTATION_SUMMARY.md`.
 
-## Supported File Formats
+## Preparing input files
 
-The widget uses [cclib](https://cclib.github.io/) to parse quantum chemistry output files. Supported formats include:
+`load_file()` (and `IRWidget(file_path=...)`) reads the structured file a
+frequency job writes, not the text output log. Text logs change layout between
+program versions (Psi4 1.10 broke the log parser earlier versions relied on),
+so each program needs one extra setting:
 
-- **Gaussian** (.log, .out, .fchk)
-- **ORCA** (.out)
-- **Psi4** (.out)
-- **NWChem** (.out)
-- **GAMESS** (.log, .out)
-- **Q-Chem** (.out)
-- **Molpro** (.out)
-- **MOPAC** (.out)
-- **And many more!**
+| Program | File to load | How to write it | Contains |
+|---|---|---|---|
+| Psi4 | `.vibrec` | `set hessian_write on` before `frequency()` | frequencies, IR intensities, geometry, normal modes |
+| Gaussian 16 | `.fchk` / `.fch` | `Freq=SaveNormalModes` with `%chk=name.chk`, then `formchk name.chk name.fchk` | frequencies, IR intensities, geometry, normal modes |
+| Any program | Molden (`.molden`, `.molden_normal_modes`, …) | Program-specific; Psi4: `set normal_modes_write on` | frequencies, geometry, normal modes; IR intensities only if it has an `[INT]` section |
+| ORCA | — | `.hess` support is planned | — |
 
-File formats are automatically detected by cclib. For Psi4 specifically,
-prefer `load_from_psi4_wfn`/`run_psi4_frequency` over file parsing — the
-direct PsiAPI path also gives you atom geometry and normal modes for 3-D
-visualization, which cclib's parsed output does not.
+Notes:
+
+- **Psi4** writes the files next to the output file, named
+  `<output>.<molecule>.<pid>.vibrec`; rename them as you like. Psi4's Molden
+  file has no IR intensities, so prefer the `.vibrec`. In a notebook,
+  `load_from_psi4_wfn()` / `run_psi4_frequency()` skip files entirely.
+- **Gaussian** doesn't write the `.fchk` itself; `formchk` ships with
+  Gaussian. Without `Freq=SaveNormalModes` the `.fchk` has no normal modes
+  and loading it raises an error saying so.
+- Files without IR intensities load with every intensity set to 1.0.
+- Every format gives the geometry and normal modes, so files work with
+  `MolVisualizerWidget`. Displacements are scaled so the atom that moves most
+  in each mode moves 1 (in units of the viewers' `amplitude`, in Å).
+- Loading a text log sets `error_message` to the file to generate instead,
+  for logs from Psi4, Gaussian and ORCA.
+
+Sample files for H3O+ (planar and pyramidal, HF/6-31G(d,p)) are in
+`examples/sample_data/` (Psi4) and `examples/sample_data/inputs/gaussian/`
+(Gaussian 16), with the inputs that produced them.
 
 ## Comparison with OpenChemistry
 
@@ -293,7 +311,7 @@ This widget is inspired by the [openchemistrypy](https://github.com/OpenChemistr
 | Feature | IR Widget | OpenChemistry |
 |---------|-----------|---------------|
 | Server required | ❌ No | ✅ Yes (Girder) |
-| File parsing | ✅ Direct (cclib) | 🔄 Upload to server |
+| File parsing | ✅ Direct (numpy) | 🔄 Upload to server |
 | Dependencies | Minimal | Complex |
 | Jupyter support | ✅ Yes | ✅ Yes |
 | Marimo support | ✅ Yes | ❌ No |
@@ -314,7 +332,8 @@ for mode in data['modes']:
     print(f"Mode {mode['mode']}: {mode['frequency']:.2f} cm⁻¹, "
           f"Intensity: {mode['intensity']:.4f} km/mol")
 
-# Only present when loaded via load_from_psi4_wfn / run_psi4_frequency:
+# Present when loaded from a file or via load_from_psi4_wfn / run_psi4_frequency
+# (not from load_data):
 if 'atoms' in data:
     print(f"Atoms: {[a['symbol'] for a in data['atoms']]}")
     print(f"Mode 0 has displacement vectors: {'displacements' in data['modes'][0]}")
@@ -325,10 +344,11 @@ if 'atoms' in data:
 ### `IRWidget`
 
 #### Input Properties
-- `file_path` (str): Path to quantum chemistry output file (parsed via cclib)
+- `file_path` (str): Path to a structured vibrational file (see
+  [Preparing input files](#preparing-input-files))
 - `data` (dict): Vibrational data dictionary (read/write) — `modes`,
   `formula`, `n_modes`, and optionally `atoms` and per-mode `displacements`
-  (populated only by the Psi4 data path)
+  (populated by file loading and the Psi4 data path)
 
 #### Display Properties
 - `show_table` (bool): Display frequency table (default: True)
@@ -350,7 +370,7 @@ if 'atoms' in data:
 - `error_message` (str): Error message if file parsing or calculation fails
 
 #### Methods
-- `load_file(file_path)` / `file_path=...` — parse via cclib
+- `load_file(file_path)` / `file_path=...` — read a `.vibrec`, `.fchk` or Molden file
 - `load_data(frequencies, intensities=None, formula="")` — load arrays directly
 - `load_from_psi4_wfn(wfn)` — load from a Psi4 wavefunction (PsiAPI)
 - `run_psi4_frequency(geometry, method_basis, ...)` — run Psi4 and load the result
@@ -367,7 +387,8 @@ the dropdown-driven variants. See [3-D Molecular Visualization](#3-d-molecular-v
 
 The package (`ir_widget/`) consists of:
 
-- `widget.py`: `IRWidget` — Python backend with cclib and Psi4 integration
+- `widget.py`: `IRWidget` — Python backend with file loading and Psi4 integration
+- `readers.py`: numpy-only readers for `.vibrec`, `.fchk` and Molden files
 - `mol_visualizer.py`: `MolVisualizerWidget` and its anywidget subclasses —
   py3Dmol-based 3-D structure/mode/orbital viewers
 - `ir_widget.js` / `ir_widget.css`: frontend + styling for the IR table/spectrum
@@ -387,7 +408,6 @@ This project is provided as-is for educational and research purposes.
 ## Acknowledgments
 
 - Inspired by [openchemistrypy](https://github.com/OpenChemistry/openchemistrypy)
-- Powered by [cclib](https://cclib.github.io/) for quantum chemistry file parsing
 - Powered by [Psi4](https://psicode.org/) for direct wavefunction/frequency data
 - 3-D visualization via [py3Dmol](https://3dmol.org/) / 3Dmol.js
 - Built with [anywidget](https://anywidget.dev/)

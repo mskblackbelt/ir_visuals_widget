@@ -89,120 +89,74 @@ def test_generate_formula_from_atomic_numbers():
     assert widget._generate_formula([8, 1, 1]) == "H2O"
 
 
-# ── load_file() via cclib ────────────────────────────────────────────────────
+# ── load_file() ──────────────────────────────────────────────────────────────
+# Reading each format is tested in test_readers.py; these cover load_file's
+# handling of files no reader accepts.
 
-@pytest.fixture
-def stub_ccopen(monkeypatch):
-    """Make format detection a no-op so tests can mock ``cclib.io.ccread``."""
-    monkeypatch.setattr("cclib.io.ccopen", lambda path: None)
-
-
-class _FakeParser:
-    """Stand-in for a parsed cclib.data.ccData object."""
-
-    def __init__(self, vibfreqs=None, vibirs=None, atomnos=None):
-        if vibfreqs is not None:
-            self.vibfreqs = vibfreqs
-        if vibirs is not None:
-            self.vibirs = vibirs
-        if atomnos is not None:
-            self.atomnos = atomnos
-
-
-def test_load_file_parses_frequencies_intensities_and_formula(monkeypatch, h2o_sample, stub_ccopen):
-    fake = _FakeParser(
-        vibfreqs=h2o_sample["frequencies"],
-        vibirs=h2o_sample["intensities"],
-        atomnos=np.array([8, 1, 1]),
-    )
-    monkeypatch.setattr("cclib.io.ccread", lambda path: fake)
-
-    widget = IRWidget()
-    widget.load_file("water.log")
-
-    assert widget.error_message == ""
-    assert widget.data["formula"] == "H2O"
-    assert widget.data["n_modes"] == 3
-
-
-def test_load_file_reports_unparseable_file(monkeypatch, stub_ccopen):
-    monkeypatch.setattr("cclib.io.ccread", lambda path: None)
-
-    widget = IRWidget()
-    widget.load_file("garbage.log")
-
-    assert "Unable to parse file" in widget.error_message
-    assert widget.data == {}
-
-
-def test_load_file_reports_missing_vibrational_data(monkeypatch, stub_ccopen):
-    monkeypatch.setattr("cclib.io.ccread", lambda path: _FakeParser())
-
-    widget = IRWidget()
-    widget.load_file("no_freq.log")
-
-    assert "No vibrational frequency data" in widget.error_message
-    assert widget.data == {}
-
-
-def test_load_file_reports_cclib_import_error(monkeypatch):
-    monkeypatch.setitem(sys.modules, "cclib", None)
-
-    widget = IRWidget()
-    widget.load_file("anything.log")
-
-    assert "cclib not installed" in widget.error_message
-    assert widget.data == {}
-
-
-def test_load_file_reports_unexpected_exception(monkeypatch, stub_ccopen):
-    def _boom(path):
-        raise RuntimeError("disk on fire")
-
-    monkeypatch.setattr("cclib.io.ccread", _boom)
-
-    widget = IRWidget()
-    widget.load_file("anything.log")
-
-    assert "disk on fire" in widget.error_message
-    assert widget.data == {}
-
-
-# Psi4 1.10 outputs (conda build) that cclib 1.8.1 cannot parse unpatched.
 _SAMPLE_DIR = Path(__file__).resolve().parent.parent / "examples" / "sample_data"
 
 
 @pytest.mark.parametrize(
-    "name, freqs, intensities",
+    "path, expected",
     [
-        (
-            "planar_h3o.log",
-            [-577.7, 1746.6, 1746.6, 3872.2, 4043.6, 4044.0],
-            [764.7, 164.3, 164.4, 0.0, 733.7, 733.7],
-        ),
-        (
-            "pyramidal_h3o.log",
-            [783.0, 1788.5, 1788.9, 3858.2, 3992.9, 3995.6],
-            [628.6, 141.0, 141.2, 46.3, 630.1, 629.8],
-        ),
+        (_SAMPLE_DIR / "planar_h3o.log", "hessian_write on"),
+        (_SAMPLE_DIR / "inputs" / "gaussian" / "planar_h3o.log", "formchk"),
     ],
 )
-def test_load_file_reads_psi4_1_10_output(name, freqs, intensities):
-    widget = IRWidget(_SAMPLE_DIR / name)
+def test_load_file_text_log_names_the_file_to_generate(path, expected):
+    widget = IRWidget(path)
 
-    assert widget.error_message == ""
-    assert widget.data["formula"] == "H3O"
-    modes = widget.data["modes"]
-    assert [m["frequency"] for m in modes] == pytest.approx(freqs, abs=0.1)
-    assert [m["intensity"] for m in modes] == pytest.approx(intensities, abs=0.1)
+    assert expected in widget.error_message
+    assert widget.data == {}
 
 
-def test_psi4_compat_parser_keeps_package_version():
-    import cclib
-    from ir_widget.widget import _psi4_compat_parser
+def test_load_file_orca_log_says_not_supported_yet(tmp_path):
+    log = tmp_path / "orca.out"
+    log.write_text("                                 * O   R   C   A *\n")
 
-    data = _psi4_compat_parser(cclib)(str(_SAMPLE_DIR / "planar_h3o.log")).parse()
-    assert data.metadata["package_version"].startswith("1!1.10")
+    widget = IRWidget(log)
+
+    assert "aren't supported yet" in widget.error_message
+    assert widget.data == {}
+
+
+def test_load_file_unknown_file(tmp_path):
+    other = tmp_path / "notes.txt"
+    other.write_text("not vibrational data\n")
+
+    widget = IRWidget(other)
+
+    assert "Preparing input files" in widget.error_message
+    assert widget.data == {}
+
+
+def test_load_file_missing_file(tmp_path):
+    widget = IRWidget(tmp_path / "missing.log")
+
+    assert "File not found" in widget.error_message
+    assert widget.data == {}
+
+
+def test_load_file_clears_previous_data_on_error(tmp_path):
+    widget = IRWidget(_SAMPLE_DIR / "planar_h3o.vibrec")
+    assert widget.data["n_modes"] == 6
+
+    widget.load_file(tmp_path / "missing.log")
+
+    assert widget.data == {}
+
+
+def test_load_file_reports_unexpected_exception(monkeypatch):
+    def _boom(path):
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr("ir_widget.readers.read_vibrational_file", _boom)
+
+    widget = IRWidget()
+    widget.load_file("anything.vibrec")
+
+    assert "disk on fire" in widget.error_message
+    assert widget.data == {}
 
 
 def test_file_path_change_triggers_load(monkeypatch):
@@ -215,14 +169,11 @@ def test_file_path_change_triggers_load(monkeypatch):
     assert calls == ["molecule.out"]
 
 
-def test_init_with_file_path_loads_immediately(monkeypatch, stub_ccopen):
-    fake = _FakeParser(vibfreqs=np.array([1000.0]))
-    monkeypatch.setattr("cclib.io.ccread", lambda path: fake)
+def test_init_with_file_path_loads_immediately():
+    widget = IRWidget(file_path=_SAMPLE_DIR / "planar_h3o.vibrec")
 
-    widget = IRWidget(file_path="molecule.out")
-
-    assert widget.file_path == "molecule.out"
-    assert widget.data["n_modes"] == 1
+    assert widget.file_path == str(_SAMPLE_DIR / "planar_h3o.vibrec")
+    assert widget.data["n_modes"] == 6
 
 
 # ── traits / validation ──────────────────────────────────────────────────────

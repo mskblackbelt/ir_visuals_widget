@@ -153,12 +153,44 @@ Users must generate a specific file; this is a documented requirement.
       running on the user's machine)
 
 ### Phase C — remove cclib and release
-- [ ] Drop cclib from `pixi.toml`, the Psi4 compat parser, cclib-mocking tests
-- [ ] Docs: "Preparing input files" (per-program table + exact keywords) in
+- [x] Drop cclib from `pixi.toml`, the Psi4 compat parser, cclib-mocking tests
+      (env rebuilt from scratch to confirm nothing imports cclib)
+- [x] `load_file`: text logs, unknown and missing files set `error_message`
+      via `readers.output_log_message` ("File not found" for missing files);
+      ORCA logs say ORCA isn't supported yet
+- [x] Docs: "Preparing input files" (per-program table + exact keywords) in
       README, `load_file` docstring, error messages; GETTING_STARTED,
-      IMPLEMENTATION_SUMMARY, notebook and `.py` example; migration note
+      IMPLEMENTATION_SUMMARY (header note; kept as 1.0 snapshot), notebook
+      and `.py` example; migration note in CHANGELOG
 - [ ] Optional: widget-native JSON `save()`/load
-- [ ] CHANGELOG, bump to 2.0.0 (plain output logs no longer load)
+- [ ] Bump to 2.0.0 and date the CHANGELOG — **waiting on the ORCA `.hess`
+      reader** (decided 2026-12-16), so ORCA users aren't left without a
+      loader when cclib goes
+
+### Phase D — Molden coverage (the route for every other program)
+
+Molden normal-mode files are the fallback for programs without a dedicated
+reader (NWChem, GAMESS, Q-Chem, Molpro, …). The reader exists (Phase A) but
+has only been checked against Psi4's writer, which omits `[INT]`. Which
+programs write vibrational Molden files, and how, is still unverified.
+- [ ] Survey writers: for each candidate program, find whether and how it
+      writes `[FREQ]`/`[FR-COORD]`/`[FR-NORM-COORD]` (and `[INT]`), and the
+      exact keyword; record findings in the approach table
+- [ ] Sample files from real runs (same H3O+ HF/6-31G(d,p) jobs), at least
+      one writer that includes `[INT]`; cross-program test against the Psi4
+      `.vibrec` like the Gaussian one
+- [ ] Harden the reader for writer variations found in the survey: units
+      (spec says Bohr for `[FR-COORD]`; check for writers using Å),
+      translation/rotation modes kept vs dropped, extra columns in `[INT]`,
+      blank lines and comment lines
+- [ ] Molden files with both orbitals (`[GTO]`/`[MO]`) and vibrations: load
+      the vibrations, ignore the rest; clear error for orbital-only files
+      (already says the vibration sections are missing)
+- [ ] README "Preparing input files": per-program Molden keywords from the
+      survey
+- [ ] Possible later: write Molden from `IRWidget.data` (export for
+      Molden/Jmol/Avogadro), and read orbitals from Molden `[MO]` as an
+      alternative to `.cube` files for `OrbitalViewWidget`
 
 ## Backlog
 
@@ -180,12 +212,15 @@ Users must generate a specific file; this is a documented requirement.
 Where γ is FWHM/2 for Lorentzian, σ = FWHM/(2√(2ln2)) for Gaussian.
 
 ### Supported input paths
-1. cclib file parsing — Gaussian, ORCA, Psi4, NWChem, GAMESS, Q-Chem, Molpro,
-   MOPAC, and more (`IRWidget.load_file` / `file_path=`)
+1. Structured files (`IRWidget.load_file` / `file_path=`, `ir_widget/readers.py`):
+   Psi4 `.vibrec`, Gaussian `.fchk`, Molden normal modes; ORCA `.hess` planned.
+   Text logs give an `error_message` naming the file to generate. (cclib, used
+   through 1.x, was removed in Phase C.)
 2. Direct array input (`IRWidget.load_data`)
 3. Live Psi4 wavefunction (`IRWidget.load_from_psi4_wfn`) or an in-widget
-   Psi4 run (`IRWidget.run_psi4_frequency`) — the only paths that populate
-   `atoms`/`displacements` for 3-D visualization
+   Psi4 run (`IRWidget.run_psi4_frequency`)
+
+Paths 1 and 3 populate `atoms`/`displacements` for 3-D visualization.
 
 ### Widget/class inventory
 - `IRWidget` — table + spectrum (`ir_widget.py`/`.js`/`.css`)
@@ -199,4 +234,6 @@ Where γ is FWHM/2 for Lorentzian, σ = FWHM/(2√(2ln2)) for Gaussian.
 **Phase 1 completed:** 2026-02-12
 **Phase 2 completed:** 2026-04-14 (last commit: `a73353a`, "Ignore calculated
 cube files")
-**Phase 3:** in progress on `v2-remove-cclib` (started 2026-12-16).
+**Phase 3:** in progress on `v2-remove-cclib` (started 2026-12-16). Phases A
+and C done; B done for Gaussian, ORCA pending; D (Molden coverage) planned.
+2.0.0 waits on the ORCA reader.

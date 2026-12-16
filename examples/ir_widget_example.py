@@ -33,8 +33,8 @@ def _(mo):
     # IR Vibrational Spectroscopy Widget
 
     This widget displays IR vibrational spectra from quantum chemistry calculations.
-    Data can come from **Psi4 PsiAPI**, **cclib** (Gaussian/ORCA/NWChem output files),
-    or **direct arrays**.
+    Data can come from **Psi4 PsiAPI**, **structured files** (Psi4 `.vibrec`, Gaussian
+    `.fchk`, Molden), or **direct arrays**.
 
     ## Example 1: Water Molecule (H₂O)
 
@@ -382,7 +382,7 @@ def _(mo):
     |--------|-------------|
     | `widget.load_from_psi4_wfn(wfn)` | After `psi4.frequency(..., return_wfn=True)` — recommended for Psi4 1.10+ |
     | `widget.run_psi4_frequency(geom, method_basis)` | One-shot: runs Psi4 and loads results in a single call |
-    | `widget.load_file(path)` | Parses a saved output file via cclib (Gaussian, ORCA, NWChem, …) |
+    | `widget.load_file(path)` | Reads a Psi4 `.vibrec`, Gaussian `.fchk` or Molden file (see the README's *Preparing input files*) |
     | `widget.load_data(freqs, intens)` | Supply arrays directly — useful for testing or literature data |
     """)
     return
@@ -397,8 +397,8 @@ def _():
     #     method_basis='hf/sto-3g',
     # )
 
-    # Load from a saved Psi4 / Gaussian / ORCA output file (via cclib)
-    # widget = IRWidget(file_path='sample_data/planar_h3o.log')
+    # Load a structured vibrational file (Psi4 .vibrec, Gaussian .fchk, Molden)
+    # widget = IRWidget(file_path='sample_data/planar_h3o.vibrec')
 
     # Supply arrays directly
     # widget = IRWidget()

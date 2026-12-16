@@ -6,60 +6,6 @@ import numpy as np
 from . import readers
 
 
-def _read_ccdata(cclib, path):
-    """
-    Parse *path* with cclib, working around cclib 1.8.1 bugs with Psi4 1.10.
-
-    Psi4 output goes through a patched parser (see ``_psi4_compat_parser``);
-    everything else goes through ``cclib.io.ccread`` unchanged.
-    """
-    log = cclib.io.ccopen(path)
-    if isinstance(log, cclib.parser.Psi4):
-        return _psi4_compat_parser(cclib)(path).parse()
-    return cclib.io.ccread(path)
-
-
-_PSI4_COMPAT = None
-
-
-def _psi4_compat_parser(cclib):
-    """
-    Return a subclass of cclib's Psi4 parser that tolerates Psi4 1.10 output.
-
-    cclib 1.8.1 (and its unreleased 1.9 branch, as of 2026-12) fails on two
-    things Psi4 1.10 conda builds print:
-
-    - ``Git: Rev {} zzzzzzz`` turns into the invalid version
-      ``1!1.10.dev+-zzzzzzz`` and raises ``InvalidVersion``.
-    - The reworded ``Thermochemistry Energy Analysis`` block (``Vibrational
-      ZPVE`` rather than ``Vibrational ZPE``) trips an assertion. That block
-      only gives the zero-point energy, which this widget does not use, so it
-      is skipped.
-    """
-    global _PSI4_COMPAT
-    if _PSI4_COMPAT is not None:
-        return _PSI4_COMPAT
-
-    import re
-    from packaging.version import InvalidVersion, parse as parse_version
-
-    class _Psi4Compat(cclib.parser.Psi4):
-        def extract(self, inputfile, line):
-            if "Thermochemistry Energy Analysis" in line:
-                return
-            try:
-                super().extract(inputfile, line)
-            except InvalidVersion:
-                # parse_version is the last statement of the version block, so
-                # only package_version is missing; rebuild it from the numbers.
-                raw = self.metadata.get("package_version", "")
-                match = re.search(r"\d+(?:\.\d+)*", raw.split("!")[-1])
-                self.package_version = parse_version(match.group(0) if match else "0")
-
-    _PSI4_COMPAT = _Psi4Compat
-    return _PSI4_COMPAT
-
-
 class IRWidget(anywidget.AnyWidget):
     """
     A widget for displaying IR vibrational frequencies and spectra from
@@ -69,8 +15,8 @@ class IRWidget(anywidget.AnyWidget):
     - From a Psi4 wavefunction object via PsiAPI (recommended for Psi4 1.10+)
     - By running a Psi4 frequency calculation directly from the widget
     - From a structured vibrational file: Psi4 ``.vibrec``, Gaussian
-      ``.fchk`` or Molden normal modes (see ``load_file``)
-    - From other quantum chemistry output files via cclib (to be removed in 2.0)
+      ``.fchk`` or Molden normal modes (see ``load_file``). Text output logs
+      are not read; ``load_file`` says which file to generate instead.
     - Directly from arrays via load_data()
     """
     
@@ -204,65 +150,32 @@ class IRWidget(anywidget.AnyWidget):
           Intensities come from the optional ``[INT]`` section; Psi4's
           ``set normal_modes_write on`` file has none.
 
-        Any other file is passed to cclib (frequencies and intensities only).
-        
+        Text output logs (``.log``, ``.out``) are not read, because their
+        layout changes between program versions. Loading one sets
+        ``error_message`` to the structured file to generate instead.
+
         Parameters
         ----------
         file_path : str or Path
             Path to the file
         """
+        path = pathlib.Path(file_path)
         try:
-            vib = readers.read_vibrational_file(file_path)
+            vib = readers.read_vibrational_file(path)
         except Exception as e:
             self.error_message = f"Error loading file: {e}"
             self.data = {}
             return
-        if vib is not None:
-            self.error_message = ""
-            self.data = self._data_from_vibrational(vib)
+        if vib is None:
+            if path.is_file():
+                self.error_message = readers.output_log_message(path)
+            else:
+                self.error_message = f"File not found: {path}"
+            self.data = {}
             return
+        self.error_message = ""
+        self.data = self._data_from_vibrational(vib)
 
-        try:
-            import cclib
-            
-            self.error_message = ""
-            
-            # Parse the file
-            parser = _read_ccdata(cclib, str(file_path))
-            
-            if parser is None:
-                self.error_message = f"Unable to parse file: {file_path}"
-                self.data = {}
-                return
-            
-            # Extract vibrational data
-            if not hasattr(parser, "vibfreqs"):
-                self.error_message = "No vibrational frequency data found in file"
-                self.data = {}
-                return
-            
-            frequencies = parser.vibfreqs
-            
-            # IR intensities (may not always be present)
-            intensities = None
-            if hasattr(parser, "vibirs"):
-                intensities = parser.vibirs
-            
-            # Extract molecular formula if available
-            formula = ""
-            if hasattr(parser, "atomnos"):
-                formula = self._generate_formula(parser.atomnos)
-            
-            # Prepare data dictionary
-            self.data = self._prepare_data(frequencies, intensities, formula)
-            
-        except ImportError:
-            self.error_message = "cclib not installed. Install with: pip install cclib"
-            self.data = {}
-        except Exception as e:
-            self.error_message = f"Error loading file: {str(e)}"
-            self.data = {}
-    
     def load_data(self, frequencies, intensities=None, formula=""):
         """
         Load vibrational data directly (without parsing a file).

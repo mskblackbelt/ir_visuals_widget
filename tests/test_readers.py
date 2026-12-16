@@ -249,6 +249,10 @@ def test_read_vibrational_file_returns_none_for_other_files(tmp_path):
 
     assert readers.read_vibrational_file(SAMPLES / "planar_h3o.log") is None
     assert readers.read_vibrational_file(other_json) is None
+    # Mentioning Molden section names in prose isn't a Molden file.
+    notes = tmp_path / "notes.md"
+    notes.write_text("Molden files need `[FREQ]` and [FR-NORM-COORD] sections.\n")
+    assert readers.read_vibrational_file(notes) is None
     assert readers.read_vibrational_file(tmp_path / "missing.log") is None
 
 

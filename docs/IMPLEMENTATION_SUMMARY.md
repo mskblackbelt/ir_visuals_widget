@@ -4,6 +4,10 @@
 > only). It is kept as a historical snapshot. For the current state of the
 > project — including Psi4 integration and the 3-D `MolVisualizerWidget`
 > viewers added since — see `.copilot/plan.md` and `CHANGELOG.md`.
+>
+> Since 2.0 the widget no longer uses cclib: `load_file()` reads structured
+> vibrational files (Psi4 `.vibrec`, Gaussian `.fchk`, Molden) with the
+> numpy-only `ir_widget/readers.py`. References to cclib below describe 1.x.
 
 ## Overview
 Successfully created a complete anywidget for displaying IR vibrational spectroscopy data from quantum chemistry calculations. The widget works in both Jupyter and Marimo notebooks.

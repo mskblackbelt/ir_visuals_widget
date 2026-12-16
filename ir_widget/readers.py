@@ -44,6 +44,10 @@ MOLDEN_EXTENSIONS = (".molden", ".molden_normal_modes", ".mold", ".mol_nm")
 # zero (cm⁻¹) are treated as translations/rotations and dropped.
 _MOLDEN_ZERO_FREQ = 1.0
 
+# A Molden section header alone on its line, as the content sniff looks for.
+_MOLDEN_HEADER = re.compile(r"^[ \t]*\[(molden format|freq|fr-norm-coord)\][ \t]*$",
+                            re.IGNORECASE | re.MULTILINE)
+
 #: File extensions recognized as Gaussian formatted checkpoints.
 FCHK_EXTENSIONS = (".fchk", ".fch")
 
@@ -458,8 +462,7 @@ def read_vibrational_file(path) -> "VibrationalData | None":
     head = _sniff(path)
     if head.lstrip().startswith("{") and _looks_like_vibrec(path):
         return read_vibrec(path)
-    lowered = head.lower()
-    if "[molden format]" in lowered or "[fr-norm-coord]" in lowered or "[freq]" in lowered:
+    if _MOLDEN_HEADER.search(head):
         return read_molden(path)
     if re.search(r"^Number of atoms\s+I\s+\d", head, re.MULTILINE):
         return read_fchk(path)
@@ -478,11 +481,12 @@ _OUTPUT_BANNERS = {
     "Gaussian": ("Entering Gaussian System", "Gaussian, Inc."),
 }
 
-#: What to generate instead of a text log, per program.
+#: What to generate instead of a text log, per program. ``None`` means the
+#: program has no supported structured file yet.
 INPUT_FILE_HINTS = {
     "Psi4": ("rerun the frequency job with `set hessian_write on` and load "
              "the `.vibrec` file it writes"),
-    "ORCA": "load the `.hess` file that the ORCA frequency job writes",
+    "ORCA": None,  # .hess reader planned
     "Gaussian": ("run the frequency job with `Freq=SaveNormalModes`, convert "
                  "the checkpoint with `formchk`, and load the `.fchk` file"),
 }
@@ -507,7 +511,12 @@ def output_log_message(path) -> str:
     program = detect_output_program(path) if path.is_file() else None
     if program is None:
         return (f"{path.name} isn't a supported vibrational data file. Load a "
-                "Psi4 .vibrec, ORCA .hess, Gaussian .fchk or Molden file "
-                "instead; see the README section 'Preparing input files'.")
+                "Psi4 .vibrec, Gaussian .fchk or Molden file instead; see the "
+                "README section 'Preparing input files'.")
+    hint = INPUT_FILE_HINTS[program]
+    if hint is None:
+        return (f"{path.name} is {program} text output, which isn't read "
+                f"directly, and {program} files aren't supported yet. Load a "
+                "Psi4 .vibrec, Gaussian .fchk or Molden file instead.")
     return (f"{path.name} is {program} text output, which isn't read directly. "
-            f"Instead, {INPUT_FILE_HINTS[program]}.")
+            f"Instead, {hint}.")
